@@ -1,5 +1,13 @@
 # Changelog
 
+## 2.0.1
+
+### Security
+* Fixed argument injection through file paths ([GHSA-v9mj-444v-m3q4](https://github.com/nrhirani/node-qpdf/security/advisories/GHSA-v9mj-444v-m3q4)). An `input` or `outputFile` starting with `-` was read by qpdf as an option. For example, `--replace-input` made qpdf rewrite a file in place. This affected both `encrypt()` and `decrypt()`. Such paths are now passed to qpdf as `./-name`, so they always name a file.
+
+### Fixed
+* Files whose names start with `-` can now be encrypted and decrypted. Before, qpdf rejected them as unknown options.
+
 ## 2.0.0
 
 ### Breaking changes

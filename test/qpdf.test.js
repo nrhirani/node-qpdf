@@ -6,6 +6,7 @@
 const test = require('node:test');
 const assert = require('assert');
 const fs = require('fs');
+const crypto = require('crypto');
 const path = require('path');
 const { pipeline, Writable } = require('stream');
 const { spawnSync } = require('child_process');
@@ -138,6 +139,63 @@ test('errors from qpdf', { skip }, async (t) => {
 
   await t.test('missing input file', async () => {
     await assert.rejects(qpdf.encrypt(file('missing.pdf'), { password: 'p', outputFile: file('x.pdf') }), /missing\.pdf/);
+  });
+});
+
+test('file paths starting with "-" are file names, not qpdf options', { skip }, async (t) => {
+  // These paths only start with "-" when relative, so run inside a directory
+  const cwd = process.cwd();
+  const work = path.join(dir, 'dash');
+  fs.mkdirSync(work);
+  process.chdir(work);
+  t.after(() => process.chdir(cwd));
+
+  const sha = (name) => crypto.createHash('sha256').update(fs.readFileSync(name)).digest('hex');
+  fs.copyFileSync(plain, 'victim-plain.pdf');
+  await qpdf.encrypt(plain, { password: 'p', outputFile: 'victim-enc.pdf' });
+  const before = { plain: sha('victim-plain.pdf'), enc: sha('victim-enc.pdf') };
+  const untouched = () => {
+    assert.strictEqual(sha('victim-plain.pdf'), before.plain, 'victim-plain.pdf was modified');
+    assert.strictEqual(sha('victim-enc.pdf'), before.enc, 'victim-enc.pdf was modified');
+  };
+
+  await t.test('an input of "--replace-input" is a missing file, and the output file is left alone', async () => {
+    await assert.rejects(qpdf.decrypt('--replace-input', { password: 'p', outputFile: 'victim-enc.pdf' }), /--replace-input/);
+    await assert.rejects(qpdf.encrypt('--replace-input', { password: 'p', outputFile: 'victim-plain.pdf' }), /--replace-input/);
+    await assert.rejects(collect(qpdf.decrypt('--replace-input', 'p')), /--replace-input/);
+    untouched();
+  });
+
+  await t.test('an outputFile of "--replace-input" writes a file of that name, and the input is left alone', async () => {
+    assert.strictEqual(await qpdf.decrypt('victim-enc.pdf', { password: 'p', outputFile: '--replace-input' }), '--replace-input');
+    assert.match(showEncryption('./--replace-input'), /File is not encrypted/);
+    fs.unlinkSync('--replace-input');
+
+    assert.strictEqual(await qpdf.encrypt('victim-plain.pdf', { password: 'p', outputFile: '--replace-input' }), '--replace-input');
+    assert.match(showEncryption('./--replace-input', 'p'), /R = 6/);
+    untouched();
+  });
+
+  await t.test('files whose names start with "-" can be encrypted and decrypted', async () => {
+    fs.copyFileSync(plain, '-plain.pdf');
+    assert.strictEqual(await qpdf.encrypt('-plain.pdf', { password: 'p', outputFile: '-enc.pdf' }), '-enc.pdf');
+    assert.match(showEncryption('./-enc.pdf', 'p'), /R = 6/);
+
+    const { err, value } = await callbackResult((cb) => qpdf.decrypt('-enc.pdf', { password: 'p', outputFile: '-dec.pdf' }, cb));
+    assert.ifError(err);
+    assert.strictEqual(value, '-dec.pdf');
+    assert.match(showEncryption('./-dec.pdf'), /File is not encrypted/);
+
+    const streamed = await collect(qpdf.decrypt('-enc.pdf', 'p'));
+    assert.strictEqual(streamed.slice(0, 5).toString(), '%PDF-');
+  });
+
+  await t.test('files whose names start with "@" are read as files', async () => {
+    fs.writeFileSync('@args', '--show-encryption\n');
+    fs.copyFileSync('victim-enc.pdf', '@enc.pdf');
+    assert.strictEqual(await qpdf.decrypt('@enc.pdf', { password: 'p', outputFile: '@dec.pdf' }), '@dec.pdf');
+    assert.match(showEncryption('./@dec.pdf'), /File is not encrypted/);
+    await assert.rejects(collect(qpdf.decrypt('@args', 'p')), /@args/);
   });
 });
 

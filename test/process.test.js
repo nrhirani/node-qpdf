@@ -63,6 +63,37 @@ test('arguments are passed on stdin, never on the command line', { skip }, async
   });
 });
 
+test('file paths starting with "-" cannot be read as qpdf options', { skip }, async (t) => {
+  const dotted = (file) => '.' + path.sep + file;
+
+  await t.test('encrypt prefixes "./" to the input and output paths', async () => {
+    assert.strictEqual(await qpdf.encrypt('--replace-input', { password: 'p', outputFile: '-out.pdf' }), '-out.pdf');
+    const lines = received().lines;
+    assert.deepStrictEqual(lines.slice(lines.indexOf('--') + 1), [dotted('--replace-input'), dotted('-out.pdf')]);
+  });
+
+  await t.test('decrypt prefixes "./" to the input and output paths', async () => {
+    assert.strictEqual(await qpdf.decrypt('-in.pdf', { password: 'p', outputFile: '--replace-input' }), '--replace-input');
+    assert.deepStrictEqual(received().lines, ['--decrypt', '--password=p', dotted('-in.pdf'), dotted('--replace-input')]);
+
+    await collect(qpdf.decrypt('--replace-input', 'p'));
+    assert.deepStrictEqual(received().lines.slice(2), [dotted('--replace-input'), '-']);
+  });
+
+  await t.test('the callback receives outputFile as given', async () => {
+    const { err, value } = await callbackResult((cb) => qpdf.encrypt(input, { password: 'p', outputFile: '-out.pdf' }, cb));
+    assert.ifError(err);
+    assert.strictEqual(value, '-out.pdf');
+  });
+
+  await t.test('other paths are passed unchanged', async () => {
+    for (const file of ['@in.pdf', 'a-b.pdf', 'dir/-in.pdf', path.join(dir, '-in.pdf'), '.-in.pdf', ' -in.pdf']) {
+      await collect(qpdf.decrypt(file, 'p'));
+      assert.strictEqual(received().lines[2], file);
+    }
+  });
+});
+
 test('encryption arguments', { skip }, async (t) => {
   await t.test('a single password gets a different random owner password each time', async () => {
     await collect(qpdf.encrypt(input, { password: 'p' }));

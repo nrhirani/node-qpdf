@@ -194,6 +194,8 @@ Errors from qpdf have these properties:
 ## Security notes
 * Passwords are never put on qpdf's command line, where other users of the machine could see them (for example with `ps`). They are passed to qpdf through a pipe on standard input and are never written to disk.
 * qpdf is started directly, without a shell, so passwords and file names are never interpreted as shell commands.
+* File paths that start with `-` are passed to qpdf as `./-name`, so qpdf never mistakes a file name for an option.
+* node-qpdf does not limit which files can be read or written. If `input` or `outputFile` comes from users, check it in your application.
 
 ## Running the tests
 ```
