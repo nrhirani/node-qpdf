@@ -4,10 +4,20 @@
 
 | Version | Supported |
 |:---|:---|
-| 2.x | ✅ |
+| 2.0.1 and later 2.x | ✅ |
+| 2.0.0 | ⚠️ Affected by [GHSA-v9mj-444v-m3q4](https://github.com/nrhirani/node-qpdf/security/advisories/GHSA-v9mj-444v-m3q4). Upgrade to 2.0.1. |
 | 1.x and earlier | ❌ |
 
+Security fixes are released for the latest 2.x version only. Upgrading from 2.0.0 to 2.0.1 needs no code changes.
+
 Versions before 2.0.0 are affected by a shell command injection vulnerability (passwords and file paths were passed to `/bin/sh` unescaped) and expose passwords in the process list. Please upgrade to 2.x; see [CHANGELOG.md](CHANGELOG.md) for migration notes.
+
+## Known vulnerabilities
+
+| Advisory | Severity | Affected | Fixed in |
+|:---|:---|:---|:---|
+| [GHSA-v9mj-444v-m3q4](https://github.com/nrhirani/node-qpdf/security/advisories/GHSA-v9mj-444v-m3q4): argument injection through file paths starting with `-` | Low | 2.0.0 | 2.0.1 |
+| [GHSA-fpr8-4wvx-j9q3](https://github.com/advisories/GHSA-fpr8-4wvx-j9q3) ([CVE-2023-26155](https://nvd.nist.gov/vuln/detail/CVE-2023-26155)): command injection through file paths and passwords | High | 1.0.3 and earlier | 2.0.0 |
 
 ## Reporting a vulnerability
 
