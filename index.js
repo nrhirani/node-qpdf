@@ -149,8 +149,8 @@ Qpdf.encrypt = function(input, options, callback) {
     .concat(restrictionArgs)
     .concat([
       '--',                       // Marks end of --encrypt options
-      input,
-      options.outputFile || '-'   // "-" prints the PDF on stdout
+      fileArg(input),
+      outputArg(options.outputFile)
     ]);
 
   // Arguments are sent to qpdf one per line on stdin, so none may contain a line break
@@ -194,8 +194,8 @@ Qpdf.decrypt = function(input, options, callback) {
     Qpdf.command,
     '--decrypt',
     '--password=' + options.password,
-    input,
-    options.outputFile || '-'     // "-" prints the PDF on stdout
+    fileArg(input),
+    outputArg(options.outputFile)
   ];
 
   // Arguments are sent to qpdf one per line on stdin, so none may contain a line break
@@ -217,17 +217,24 @@ function run(args, outputFile, onWarning, callback) {
     return outputStream;
   }
 
-  // File mode: callback when done, or a Promise
+  // File mode: callback when done, or a Promise. Both receive outputFile as the
+  // caller wrote it, not the "./"-prefixed form that may have been given to qpdf.
   if (callback) {
-    executeCommand(args, onWarning, callback);
+    executeCommand(args, onWarning, function(err) {
+      if (err) {
+        callback(err);
+      } else {
+        callback(null, outputFile);
+      }
+    });
     return;
   }
   return new Promise(function(resolve, reject) {
-    executeCommand(args, onWarning, function(err, filePath) {
+    executeCommand(args, onWarning, function(err) {
       if (err) {
         reject(err);
       } else {
-        resolve(filePath);
+        resolve(outputFile);
       }
     });
   });
@@ -235,8 +242,6 @@ function run(args, outputFile, onWarning, callback) {
 
 function executeCommand(args, onWarning, callback) {
   var child;
-
-  var output = args[args.length - 1];
 
   // Spawn qpdf directly (never through a shell) and hand it the real arguments
   // on stdin via "@-", one per line. This keeps passwords out of the process
@@ -282,7 +287,7 @@ function executeCommand(args, onWarning, callback) {
     } else {
       outputStream.end();
       if (callback) {
-        callback(null, output);
+        callback(null);
       }
     }
   }
@@ -375,6 +380,22 @@ function checkFiles(input, outputFile) {
     }
   }
   return null;
+}
+
+// Returns a file path in a form qpdf cannot mistake for an option.
+// qpdf reads any argument starting with "-" as an option, wherever it appears:
+// "--" only closes blocks such as "--encrypt ... --" and is not a general
+// end-of-options marker. So a path like "--replace-input" would make qpdf
+// rewrite a file in place. Prefixing "./" names the same file but cannot be
+// read as an option. Other paths are passed unchanged (a leading "@" is safe,
+// because qpdf does not expand "@file" inside the "@-" argument list).
+function fileArg(file) {
+  return file.charAt(0) === '-' ? '.' + path.sep + file : file;
+}
+
+// The output argument: the output file, or "-" to print the PDF on stdout
+function outputArg(outputFile) {
+  return outputFile ? fileArg(outputFile) : '-';
 }
 
 function checkOnWarning(onWarning) {
